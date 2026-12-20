@@ -1,0 +1,98 @@
+name: 프로본부 모닝 브리프
+
+on:
+  schedule:
+    - cron: "30 21 * * *"   # 매일 06:30 KST (UTC 21:30), 365일
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "기준일 YYYY-MM-DD (비우면 실행 시각 직전 24시간)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write   # 날짜별 웹페이지(site/)를 저장소에 커밋
+  pages: write      # GitHub Pages 배포
+  id-token: write
+
+concurrency:
+  group: morning-brief
+  cancel-in-progress: false
+
+jobs:
+  brief:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Pages 주소 확인 (Settings > Pages > Source를 'GitHub Actions'로 한 번 켜 두어야 함)
+      - name: Pages 설정 확인
+        id: pages
+        uses: actions/configure-pages@v5
+        continue-on-error: true
+
+      - name: 수집 및 발송
+        working-directory: pro-morning-brief
+        env:
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
+          ECOS_API_KEY: ${{ secrets.ECOS_API_KEY }}
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          KAKAO_REST_KEY: ${{ secrets.KAKAO_REST_KEY }}
+          KAKAO_REFRESH_TOKEN: ${{ secrets.KAKAO_REFRESH_TOKEN }}
+          KAKAO_CLIENT_SECRET: ${{ secrets.KAKAO_CLIENT_SECRET }}
+        run: python -u brief.py ${{ github.event.inputs.date && format('--date {0}', github.event.inputs.date) || '' }}
+
+      # 카카오 리프레시 토큰이 새로 나오면 Secret을 덮어쓴다 (값은 로그에 찍지 않음)
+      - name: 카카오 토큰 저장
+        if: always() && hashFiles('pro-morning-brief/out/kakao_refresh_token') != ''
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "GH_PAT가 없어 새 카카오 토큰을 저장하지 못함 — 2달 안에 '카카오 연결'을 다시 실행하세요"; exit 0; fi
+          gh secret set KAKAO_REFRESH_TOKEN --repo "$GITHUB_REPOSITORY" < pro-morning-brief/out/kakao_refresh_token
+          rm -f pro-morning-brief/out/kakao_refresh_token
+
+      - name: 발송본 보관
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: brief-${{ github.run_id }}
+          path: pro-morning-brief/out/brief.html
+          retention-days: 14
+
+      # 날짜별 웹페이지를 저장소에 쌓아 둔다 (매일 커밋되므로 60일 무활동 중지도 막아 줌)
+      - name: 웹페이지 저장
+        if: always() && hashFiles('pro-morning-brief/site/index.html') != ''
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pro-morning-brief/site
+          if git diff --cached --quiet; then echo "변경 없음"; exit 0; fi
+          git commit -m "브리프 웹페이지 $(TZ=Asia/Seoul date +%F)"
+          git pull --rebase --autostash || true
+          git push
+
+      - name: Pages 업로드
+        if: always() && hashFiles('pro-morning-brief/site/index.html') != '' && steps.pages.outcome == 'success'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: pro-morning-brief/site
+
+      - name: Pages 배포
+        id: deployment
+        if: always() && hashFiles('pro-morning-brief/site/index.html') != '' && steps.pages.outcome == 'success'
+        uses: actions/deploy-pages@v4

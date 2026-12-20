@@ -21,6 +21,7 @@ from applyhome import collect_applyhome
 from indicators import ENERGY_INDICATORS, collect_indicators
 from topnews import build_top  # noqa: F401 (6차에서 사용 중지)
 from web import write_site
+import kakao
 from templates import render_html, render_text, subject
 
 UA = "Mozilla/5.0 (compatible; ProMorningBrief/1.0)"
@@ -247,6 +248,7 @@ def main():
         print(f"  - [{n}] {t} ({src})")
     if not args.dry_run:
         send(subj, html, text)
+        kakao.notify(subj, sections, indicators, web_url)  # 카톡 '나에게 보내기' (설정했을 때만)
 
 
 if __name__ == "__main__":
