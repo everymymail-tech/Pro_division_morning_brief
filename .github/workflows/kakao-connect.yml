@@ -1,0 +1,36 @@
+name: 카카오 연결
+
+# 처음 한 번(또는 토큰이 만료됐을 때) 실행: 카카오 로그인 인가 코드 → 리프레시 토큰을 KAKAO_REFRESH_TOKEN Secret에 저장
+on:
+  workflow_dispatch:
+    inputs:
+      code:
+        description: "카카오 로그인 후 주소창의 code= 뒤 값 (몇 분 안에 써야 함)"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  connect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 토큰 받기
+        env:
+          KAKAO_REST_KEY: ${{ secrets.KAKAO_REST_KEY }}
+          KAKAO_CLIENT_SECRET: ${{ secrets.KAKAO_CLIENT_SECRET }}
+          KAKAO_REDIRECT_URI: ${{ secrets.KAKAO_REDIRECT_URI }}
+          SITE_URL: ${{ secrets.KAKAO_REDIRECT_URI }}
+          CODE: ${{ github.event.inputs.code }}
+        run: python -u kakao.py exchange "$CODE"
+      - name: Secret 저장
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+        run: |
+          gh secret set KAKAO_REFRESH_TOKEN --repo "$GITHUB_REPOSITORY" < out/kakao_refresh_token
+          rm -f out/kakao_refresh_token
+          echo "KAKAO_REFRESH_TOKEN 저장 완료"
