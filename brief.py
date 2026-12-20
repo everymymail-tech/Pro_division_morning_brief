@@ -1,5 +1,6 @@
 """프로본부 모닝 브리프 — 구글뉴스 수집, 같은 소식 묶기·순위, HTML 생성, 네이버 SMTP 발송."""
 import argparse
+import pickle
 import re
 import os
 import smtplib
@@ -18,7 +19,8 @@ import config as C
 from rank import cluster, pick_representative, rank_clusters, set_weights, similar
 from applyhome import collect_applyhome
 from indicators import ENERGY_INDICATORS, collect_indicators
-from topnews import build_top
+from topnews import build_top  # noqa: F401 (6차에서 사용 중지)
+from web import write_site
 from templates import render_html, render_text, subject
 
 UA = "Mozilla/5.0 (compatible; ProMorningBrief/1.0)"
@@ -211,16 +213,26 @@ def main():
         sections, start = collect(start, end, period)
         subj = subject(day)
         base_day = day.date()
+        page_day = day.date()
     else:
         end = now
         sections, start = collect(now - C.WINDOW, end)
         subj = subject(now)
+        page_day = now.astimezone(C.KST).date()
         base_day = (now.astimezone(C.KST) - timedelta(days=1)).date()  # 아침 발송: 전날 시장 마감 기준
     indicators = collect_indicators(base_day)
     energy = collect_indicators(base_day, ENERGY_INDICATORS) if ENERGY_INDICATORS else None
     applyhome = collect_applyhome(base_day)
     top = None  # 오늘의 핵심 뉴스 3건은 6차에서 삭제 (topnews.py는 남겨 둠)
-    html = render_html(sections, start, end, subj, now, indicators, base_day, energy, top, applyhome)
+    Path("out").mkdir(exist_ok=True)
+    with open("out/data.pkl", "wb") as f:  # 디자인만 바꿔 다시 그릴 때 쓰는 수집 결과 사본
+        pickle.dump({"page_day": page_day, "sections": sections, "indicators": indicators,
+                     "applyhome": applyhome, "now": now}, f)
+    # 웹페이지(GitHub Pages)용 날짜별 페이지 — site/YYYY-MM-DD.html
+    write_site(C.SITE_DIR, page_day, sections, indicators, applyhome, now)
+    site_url = os.environ.get("SITE_URL", "").strip()
+    web_url = f"{site_url.rstrip('/')}/{page_day:%Y-%m-%d}.html" if site_url else None
+    html = render_html(sections, start, end, subj, now, indicators, base_day, energy, top, applyhome, web_url)
     text = render_text(sections, start, end, indicators, base_day, energy, top, applyhome)
 
     out = Path("out")

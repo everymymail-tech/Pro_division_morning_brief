@@ -14,13 +14,21 @@ def cov(a):
     return f' · <b style="color:#1a5fb4">{n}개 언론 보도</b>' if n > 1 else ""
 
 
+def web_btn(url):
+    if not url:
+        return ""
+    return (f'<div style="margin-top:12px"><a href="{escape(url)}" style="display:inline-block;padding:7px 14px;'
+            f'background:#03c75a;color:#fff;border-radius:16px;font-size:13px;font-weight:700;text-decoration:none">'
+            f'웹에서 보기 ›</a></div>')
+
+
 def subject(now):
     k = now.astimezone(KST)
     return f"[{NEWSLETTER_NAME}] {k:%Y-%m-%d} ({WEEKDAYS[k.weekday()]})"
 
 
 def render_html(sections, start, end, subj=None, generated=None, indicators=None, base_day=None,
-                energy=None, top_news=None, applyhome=None):
+                energy=None, top_news=None, applyhome=None, web_url=None):
     subj = subj or subject(end)
     generated = generated or end
     total = sum(len(s["articles"]) for s in sections)
@@ -72,7 +80,7 @@ def render_html(sections, start, end, subj=None, generated=None, indicators=None
 <tr><td style="background:#0b2e59;color:#fff;padding:22px 26px;border-radius:8px 8px 0 0">
 <div style="font-size:12px;opacity:.75">{escape(TOPIC)} · 시장 리서치</div>
 <div style="font-size:22px;font-weight:700;margin-top:4px">{escape(NEWSLETTER_NAME)}</div>
-<div style="font-size:13px;opacity:.85;margin-top:8px">수집 기간 {fmt(start)} ~ {fmt(end)} (KST) · 총 {total}건</div>
+<div style="font-size:13px;opacity:.85;margin-top:8px">수집 기간 {fmt(start)} ~ {fmt(end)} (KST) · 총 {total}건</div>{web_btn(web_url)}
 </td></tr>
 <tr><td style="padding:18px 26px 0">{"".join(toc)}</td></tr>
 <tr><td style="padding:0 26px"><table width="100%" cellpadding="0" cellspacing="0">{render_top_html(top_news)}{render_indicators_html(indicators, base_day, energy)}{render_applyhome_html(applyhome)}{"".join(body)}</table></td></tr>

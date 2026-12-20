@@ -70,18 +70,25 @@ def cluster(articles, threshold):
     return [members for _, members in groups]
 
 
+NO_TIER = 99
+
+
+def _tier(m, major_sources):
+    return major_sources.get(m["source"], NO_TIER)
+
+
 def rank_clusters(groups, major_sources):
-    """확산도(언론사 수) 내림차순 → 주요 언론사 포함 여부 → 구글 관련도 순위."""
+    """① 주요 언론사가 다룬 소식 우선 → ② 그 소식을 다룬 언론사 수 많은 순
+    → ③ (동점이면) 주요 언론사 등급(경제지 > 종합일간지 > 부동산 전문지 > 통신사 > 방송) → ④ 구글 관련도."""
     def key(members):
         outlets = {m["source"] for m in members}
-        has_major = any(m["source"] in major_sources for m in members)
+        best_tier = min(_tier(m, major_sources) for m in members)
         best_rank = min(m["rank"] for m in members)
-        return (-len(outlets), not has_major, best_rank)
+        return (best_tier == NO_TIER, -len(outlets), best_tier, best_rank)
 
     return sorted(groups, key=key)
 
 
 def pick_representative(members, major_sources):
-    """묶음 안에서 주요 언론사 기사 중 관련도 최상위, 없으면 관련도 최상위."""
-    majors = [m for m in members if m["source"] in major_sources]
-    return min(majors or members, key=lambda m: m["rank"])
+    """묶음 안에서 등급이 가장 높은 주요 언론사 기사(같은 등급이면 관련도 최상위), 없으면 관련도 최상위."""
+    return min(members, key=lambda m: (_tier(m, major_sources), m["rank"]))
