@@ -58,6 +58,11 @@ def _save_refresh(token):
 
 def exchange(code, redirect_uri):
     """첫 연결: 인가 코드로 토큰을 받아 리프레시 토큰을 파일에 저장."""
+    c = _client()
+    k = c["client_id"]
+    # 점검용: 키 앞 4자리·뒤 4자리·길이만 표시 (전체 값은 찍지 않음)
+    print(f"[카톡] REST 키 {k[:4]}…{k[-4:]} ({len(k)}자), 시크릿 {'보냄' if 'client_secret' in c else '안 보냄'}, "
+          f"redirect_uri {redirect_uri}", flush=True)
     out = _post(AUTH, {"grant_type": "authorization_code", "redirect_uri": redirect_uri, "code": code, **_client()})
     _save_refresh(out["refresh_token"])
     return out["access_token"]
