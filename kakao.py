@@ -17,6 +17,7 @@ import os
 import sys
 import urllib.error
 import urllib.parse
+import time
 import urllib.request
 from pathlib import Path
 
@@ -30,11 +31,17 @@ def _post(url, data, headers=None):
     req = urllib.request.Request(url, data=urllib.parse.urlencode(data).encode(),
                                  headers={"Content-Type": "application/x-www-form-urlencoded;charset=utf-8",
                                           **(headers or {})})
-    try:
-        with urllib.request.urlopen(req, timeout=20) as r:
-            return json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        raise RuntimeError(f"HTTP {e.code}: {e.read()[:300].decode('utf-8', 'replace')}") from None
+    for i in range(4):  # 해외(GitHub) 서버에서 카카오 접속이 가끔 멈춤 → 재시도
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(f"HTTP {e.code}: {e.read()[:300].decode('utf-8', 'replace')}") from None
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            if i == 3:
+                raise RuntimeError(f"카카오 서버 접속 실패(4회 시도): {e}") from None
+            print(f"[카톡] 접속 지연, {10 * (i + 1)}초 후 재시도 ({e})", flush=True)
+            time.sleep(10 * (i + 1))
 
 
 def _client():
